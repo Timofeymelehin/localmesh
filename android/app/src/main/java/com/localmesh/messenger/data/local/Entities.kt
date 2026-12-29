@@ -17,7 +17,8 @@ data class LocalProfileEntity(
     val relayEnabled: Boolean = true,
 ) {
     companion object {
-        const val DEFAULT_RELAY_URL = "ws://10.0.2.2:8080"
+        const val DEFAULT_RELAY_URL = "https://ntfy.sh"
+        const val LEGACY_EMULATOR_RELAY_URL = "ws://10.0.2.2:8080"
     }
 }
 

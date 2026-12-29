@@ -35,6 +35,8 @@ interface MessageTransport {
     val status: StateFlow<TransportStatus>
     val discoveredPeers: StateFlow<Map<String, DiscoveredPeer>>
     val incomingPackets: SharedFlow<IncomingPacket>
+    val supportsOfflineSend: Boolean
+        get() = false
 
     fun start(localPeerId: String, displayName: String, publicKeyBase64: String)
     fun stop()

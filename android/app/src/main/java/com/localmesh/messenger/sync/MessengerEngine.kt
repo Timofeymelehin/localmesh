@@ -144,8 +144,21 @@ class MessengerEngine(
         return profile
     }
 
+    fun onNetworkAvailable() {
+        relayTransport.reconnectNow()
+        scope.launch {
+            flushOutbox()
+            flushMeshRelayBundles()
+        }
+    }
+
     suspend fun bootstrapTransports() {
-        val profile = profileDao.getProfile() ?: return
+        var profile = profileDao.getProfile() ?: return
+        // Migrate legacy emulator localhost relay URL to public HTTPS/WSS E2EE relay
+        if (profile.relayUrl.isBlank() || profile.relayUrl == LocalProfileEntity.LEGACY_EMULATOR_RELAY_URL) {
+            profile = profile.copy(relayUrl = LocalProfileEntity.DEFAULT_RELAY_URL)
+            profileDao.saveProfile(profile)
+        }
         peerDao.getAllPeers().forEach { peer ->
             if (peer.lanHost != null && peer.lanPort != null) {
                 lanTransport.registerKnownLanAddress(peer.peerId, peer.lanHost, peer.lanPort)
@@ -153,6 +166,7 @@ class MessengerEngine(
         }
         applyTransportConfig(profile)
         flushOutbox()
+        flushMeshRelayBundles()
     }
 
     suspend fun updateSettings(

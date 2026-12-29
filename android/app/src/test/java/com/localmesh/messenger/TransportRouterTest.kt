@@ -5,6 +5,7 @@ import com.localmesh.messenger.sync.TransportRouter
 import com.localmesh.messenger.transport.DiscoveredPeer
 import com.localmesh.messenger.transport.IncomingPacket
 import com.localmesh.messenger.transport.MessageTransport
+import com.localmesh.messenger.transport.RelayTransport
 import com.localmesh.messenger.transport.TransportStatus
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,13 +13,17 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private class FakeTransport(
     override val type: TransportType,
     initialStatus: TransportStatus = TransportStatus.ACTIVE,
     var sendResult: Boolean = true,
+    override val supportsOfflineSend: Boolean = false,
 ) : MessageTransport {
     val statusFlow = MutableStateFlow(initialStatus)
     override val status: StateFlow<TransportStatus> = statusFlow
@@ -99,5 +104,39 @@ class TransportRouterTest {
         val used = router.send("OFFLINE-PEER", "m3", "{}")
 
         assertNull(used)
+    }
+
+    @Test
+    fun sendsViaOfflineCapableRelayWhenPeerNotNearby() = runTest {
+        val lan = FakeTransport(TransportType.LAN, initialStatus = TransportStatus.ACTIVE, sendResult = false)
+        val nearby = FakeTransport(TransportType.NEARBY_P2P, initialStatus = TransportStatus.ACTIVE, sendResult = false)
+        val relay = FakeTransport(
+            TransportType.RELAY,
+            initialStatus = TransportStatus.ACTIVE,
+            sendResult = true,
+            supportsOfflineSend = true,
+        )
+
+        val router = TransportRouter(listOf(lan, nearby, relay))
+        val used = router.send("REMOTE-PEER", "m4", "{}")
+
+        assertEquals(TransportType.RELAY, used)
+        assertEquals(1, relay.sentMessages.size)
+        assertEquals(0, nearby.sentMessages.size)
+    }
+
+    @Test
+    fun ntfyTopicIsDeterministicAndHidesPeerId() {
+        val peerId = "ABCD-1234-EF56-7890"
+        val t1 = RelayTransport.topicForPeer(peerId)
+        val t2 = RelayTransport.topicForPeer(peerId)
+        val t3 = RelayTransport.topicForPeer("OTHER-PEER-0000")
+
+        assertEquals(t1, t2)
+        assertNotEquals(t1, t3)
+        assertTrue(t1.startsWith("lm1_"))
+        assertFalse(t1.contains(peerId, ignoreCase = true))
+        assertTrue(RelayTransport.isNtfyMode("https://ntfy.sh"))
+        assertFalse(RelayTransport.isNtfyMode("ws://10.0.2.2:8080"))
     }
 }

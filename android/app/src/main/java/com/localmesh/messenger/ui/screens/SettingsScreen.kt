@@ -137,7 +137,7 @@ fun SettingsScreen(
                     }
 
                     TransportToggleRow(
-                        title = "Интернет Relay (WebSocket, без хранения)",
+                        title = "Интернет Relay (E2EE, ntfy / WebSocket)",
                         subtitle = "Статус: ${statusLabel(transportStatuses[TransportType.RELAY])}",
                         checked = relayEnabled,
                         onCheckedChange = { relayEnabled = it },
@@ -147,7 +147,7 @@ fun SettingsScreen(
                         value = relayUrl,
                         onValueChange = { relayUrl = it },
                         label = { Text("URL Relay-сервера") },
-                        placeholder = { Text("ws://10.0.2.2:8080") },
+                        placeholder = { Text("https://ntfy.sh (или ws://...)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )

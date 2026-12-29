@@ -1,6 +1,8 @@
 package com.localmesh.messenger.ui
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import com.localmesh.messenger.data.local.AppDatabase
 import com.localmesh.messenger.data.local.AttachmentStorage
 import com.localmesh.messenger.sync.MessengerEngine
@@ -14,7 +16,7 @@ class AppContainer(context: Context) {
     val attachmentStorage = AttachmentStorage(context)
     val lanTransport = LanTransport(context)
     val nearbyTransport = NearbyP2pTransport(context)
-    val relayTransport = RelayTransport()
+    val relayTransport = RelayTransport(context)
     val appUpdater = AppUpdater(context)
 
     val engine = MessengerEngine(
@@ -29,4 +31,17 @@ class AppContainer(context: Context) {
         nearbyTransport = nearbyTransport,
         relayTransport = relayTransport,
     )
+
+    init {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        try {
+            cm?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    engine.onNetworkAvailable()
+                }
+            })
+        } catch (_: Exception) {
+            // Gracefully ignore if platform restricts network callback
+        }
+    }
 }

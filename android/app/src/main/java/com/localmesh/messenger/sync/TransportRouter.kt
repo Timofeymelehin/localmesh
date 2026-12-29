@@ -76,9 +76,9 @@ class TransportRouter(
     suspend fun send(targetPeerId: String, messageId: String, packetJson: String): TransportType? {
         for (transport in orderedTransports) {
             if (transport.status.value != TransportStatus.ACTIVE) continue
-            // Try transports that know the peer is reachable, or LAN if an address may be cached
+            // Try transports that know the peer is reachable, LAN (cached address), or store-and-forward relays
             val knownOnline = transport.discoveredPeers.value.containsKey(targetPeerId)
-            if (!knownOnline && transport.type != TransportType.LAN) continue
+            if (!knownOnline && transport.type != TransportType.LAN && !transport.supportsOfflineSend) continue
 
             val ok = transport.send(targetPeerId, messageId, packetJson)
             if (ok) {
