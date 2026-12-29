@@ -51,6 +51,7 @@ fun SettingsScreen(
     conversationCount: Int,
     messageCount: Int,
     pendingOutboxCount: Int,
+    meshRelayCount: Int,
     storageBytes: Long,
     updateRepo: String,
     updateChecking: Boolean,
@@ -159,6 +160,7 @@ fun SettingsScreen(
                     Text("Чатов: $conversationCount", style = MaterialTheme.typography.bodyMedium)
                     Text("Сообщений: $messageCount", style = MaterialTheme.typography.bodyMedium)
                     Text("В очереди отправки: $pendingOutboxCount", style = MaterialTheme.typography.bodyMedium)
+                    Text("Mesh-транзит (DTN): $meshRelayCount пакетов", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         "Вложения: ${(storageBytes / 1024)} КБ (filesDir/attachments)",
                         style = MaterialTheme.typography.bodyMedium,

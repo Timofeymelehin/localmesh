@@ -48,6 +48,9 @@ data class WireEnvelope(
     val ciphertextBase64: String,
     val signatureBase64: String,
     val timestampMs: Long,
+    val recipientPeerId: String? = null,
+    val hopsRemaining: Int = 4,
+    val expiresAtMs: Long = 0L,
 )
 
 /**

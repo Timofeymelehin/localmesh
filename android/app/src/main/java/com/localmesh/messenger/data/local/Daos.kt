@@ -104,3 +104,24 @@ interface OutboxDao {
     @Query("UPDATE outbox SET retryCount = retryCount + 1, nextAttemptAtMs = :nextAttemptAtMs WHERE outboxId = :outboxId")
     suspend fun markRetry(outboxId: Long, nextAttemptAtMs: Long)
 }
+
+@Dao
+interface MeshRelayDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun upsertBundle(bundle: MeshRelayBundleEntity)
+
+    @Query("SELECT * FROM mesh_relay_bundles WHERE messageId = :messageId")
+    suspend fun getBundle(messageId: String): MeshRelayBundleEntity?
+
+    @Query("SELECT * FROM mesh_relay_bundles WHERE expiresAtMs = 0 OR expiresAtMs > :nowMs ORDER BY receivedAtMs ASC")
+    suspend fun getActiveBundles(nowMs: Long): List<MeshRelayBundleEntity>
+
+    @Query("DELETE FROM mesh_relay_bundles WHERE messageId = :messageId")
+    suspend fun deleteBundle(messageId: String)
+
+    @Query("DELETE FROM mesh_relay_bundles WHERE expiresAtMs > 0 AND expiresAtMs <= :nowMs")
+    suspend fun deleteExpired(nowMs: Long)
+
+    @Query("SELECT COUNT(*) FROM mesh_relay_bundles")
+    fun observeBundleCount(): Flow<Int>
+}

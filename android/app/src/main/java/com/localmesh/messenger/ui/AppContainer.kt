@@ -23,6 +23,7 @@ class AppContainer(context: Context) {
         conversationDao = database.conversationDao(),
         messageDao = database.messageDao(),
         outboxDao = database.outboxDao(),
+        meshRelayDao = database.meshRelayDao(),
         attachmentStorage = attachmentStorage,
         lanTransport = lanTransport,
         nearbyTransport = nearbyTransport,

@@ -137,4 +137,32 @@ class CryptoEngineTest {
             // Expected
         }
     }
+
+    @Test
+    fun meshHopDecrementPreservesSignatureAndDecrypts() {
+        val alice = CryptoEngine.generateIdentityKeyPair()
+        val bob = CryptoEngine.generateIdentityKeyPair()
+        val original = CryptoEngine.encryptDirect(
+            messageId = "mesh-1",
+            conversationId = CryptoEngine.directConversationId(alice.peerId, bob.peerId),
+            senderPeerId = alice.peerId,
+            senderDisplayName = "Alice",
+            senderPublicKeyBase64 = alice.publicKeyBase64,
+            senderPrivateKeyBase64 = alice.privateKeyBase64,
+            recipientPublicKeyBase64 = bob.publicKeyBase64,
+            kind = MessageKind.TEXT,
+            plaintext = "Передано через соседа в лесу",
+            recipientPeerId = bob.peerId,
+            hopsRemaining = 4,
+            expiresAtMs = System.currentTimeMillis() + 60_000L,
+        )
+
+        val hop1 = original.copy(hopsRemaining = original.hopsRemaining - 1)
+        val hop2 = hop1.copy(hopsRemaining = hop1.hopsRemaining - 1)
+
+        assertEquals(bob.peerId, hop2.recipientPeerId)
+        assertEquals(2, hop2.hopsRemaining)
+        assertTrue(CryptoEngine.verifyEnvelopeSignature(hop2))
+        assertEquals("Передано через соседа в лесу", CryptoEngine.decryptDirect(bob.privateKeyBase64, hop2))
+    }
 }

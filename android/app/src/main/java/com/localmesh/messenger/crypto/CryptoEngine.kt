@@ -96,6 +96,9 @@ object CryptoEngine {
         kind: MessageKind,
         plaintext: String,
         timestampMs: Long = System.currentTimeMillis(),
+        recipientPeerId: String? = null,
+        hopsRemaining: Int = 4,
+        expiresAtMs: Long = 0L,
     ): WireEnvelope {
         val sharedKey = deriveDirectAesKey(senderPrivateKeyBase64, recipientPublicKeyBase64)
         return encryptWithKey(
@@ -110,6 +113,9 @@ object CryptoEngine {
             kind = kind,
             plaintext = plaintext,
             timestampMs = timestampMs,
+            recipientPeerId = recipientPeerId,
+            hopsRemaining = hopsRemaining,
+            expiresAtMs = expiresAtMs,
         )
     }
 
@@ -133,6 +139,9 @@ object CryptoEngine {
         kind: MessageKind,
         plaintext: String,
         timestampMs: Long = System.currentTimeMillis(),
+        recipientPeerId: String? = null,
+        hopsRemaining: Int = 4,
+        expiresAtMs: Long = 0L,
     ): WireEnvelope {
         val groupKey = b64Decode(groupKeyBase64)
         require(groupKey.size == 32) { "Group key must be 32 bytes" }
@@ -148,6 +157,9 @@ object CryptoEngine {
             kind = kind,
             plaintext = plaintext,
             timestampMs = timestampMs,
+            recipientPeerId = recipientPeerId,
+            hopsRemaining = hopsRemaining,
+            expiresAtMs = expiresAtMs,
         )
     }
 
@@ -208,6 +220,9 @@ object CryptoEngine {
         kind: MessageKind,
         plaintext: String,
         timestampMs: Long,
+        recipientPeerId: String?,
+        hopsRemaining: Int,
+        expiresAtMs: Long,
     ): WireEnvelope {
         val iv = ByteArray(GCM_IV_BYTES)
         secureRandom.nextBytes(iv)
@@ -229,6 +244,9 @@ object CryptoEngine {
             ciphertextBase64 = ctB64,
             signatureBase64 = "",
             timestampMs = timestampMs,
+            recipientPeerId = recipientPeerId,
+            hopsRemaining = hopsRemaining,
+            expiresAtMs = expiresAtMs,
         )
 
         val privKey = decodePrivateKey(senderPrivateKeyBase64)

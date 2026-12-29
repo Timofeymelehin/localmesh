@@ -131,7 +131,7 @@ class AppUpdater(private val context: Context) {
     }
 
     companion object {
-        const val DEFAULT_REPO = "melekhintimofeilive-code/localmesh"
+        const val DEFAULT_REPO = "Timofeymelehin/localmesh"
         private const val PREFS_NAME = "localmesh_updates"
         private const val KEY_REPO = "github_repo"
         private val REPO_REGEX = Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")

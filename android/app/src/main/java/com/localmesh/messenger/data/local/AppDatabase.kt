@@ -13,8 +13,9 @@ import androidx.room.RoomDatabase
         ConversationMemberEntity::class,
         MessageEntity::class,
         OutboxEntity::class,
+        MeshRelayBundleEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -23,6 +24,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun conversationDao(): ConversationDao
     abstract fun messageDao(): MessageDao
     abstract fun outboxDao(): OutboxDao
+    abstract fun meshRelayDao(): MeshRelayDao
 
     companion object {
         @Volatile

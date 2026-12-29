@@ -8,6 +8,8 @@ import com.localmesh.messenger.data.local.ConversationDao
 import com.localmesh.messenger.data.local.ConversationEntity
 import com.localmesh.messenger.data.local.ConversationMemberEntity
 import com.localmesh.messenger.data.local.LocalProfileEntity
+import com.localmesh.messenger.data.local.MeshRelayBundleEntity
+import com.localmesh.messenger.data.local.MeshRelayDao
 import com.localmesh.messenger.data.local.MessageDao
 import com.localmesh.messenger.data.local.MessageEntity
 import com.localmesh.messenger.data.local.OutboxDao
@@ -39,6 +41,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Core local-first messenger engine:
@@ -52,6 +55,7 @@ class MessengerEngine(
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
     private val outboxDao: OutboxDao,
+    private val meshRelayDao: MeshRelayDao,
     private val attachmentStorage: AttachmentStorage,
     private val lanTransport: LanTransport,
     private val nearbyTransport: NearbyP2pTransport,
@@ -60,6 +64,8 @@ class MessengerEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val flushMutex = Mutex()
+    private val meshMutex = Mutex()
+    private val meshForwardedSet = ConcurrentHashMap.newKeySet<String>()
     private var periodicJob: Job? = null
     private var activeConversationId: String? = null
 
@@ -102,6 +108,7 @@ class MessengerEngine(
                 }
                 if ((nowIds - previousPeerIds).isNotEmpty()) {
                     flushOutbox()
+                    flushMeshRelayBundles()
                 }
                 previousPeerIds = nowIds
             }
@@ -111,6 +118,7 @@ class MessengerEngine(
             while (true) {
                 delay(10_000L)
                 flushOutbox()
+                flushMeshRelayBundles()
             }
         }
     }
@@ -301,6 +309,9 @@ class MessengerEngine(
                     kind = MessageKind.GROUP_INVITE,
                     plaintext = invitePayload,
                     timestampMs = now,
+                    recipientPeerId = memberId,
+                    hopsRemaining = DEFAULT_MESH_HOPS,
+                    expiresAtMs = now + MESH_TTL_MS,
                 )
                 outboxDao.enqueue(
                     OutboxEntity(
@@ -397,25 +408,27 @@ class MessengerEngine(
 
         if (conversation.type == ConversationType.GROUP.name) {
             val groupKey = conversation.groupKeyBase64 ?: error("Отсутствует ключ группы")
-            val env = CryptoEngine.encryptGroup(
-                groupKeyBase64 = groupKey,
-                messageId = messageId,
-                conversationId = conversation.conversationId,
-                senderPeerId = profile.peerId,
-                senderDisplayName = profile.displayName,
-                senderPublicKeyBase64 = profile.publicKeyBase64,
-                senderPrivateKeyBase64 = profile.privateKeyBase64,
-                kind = kind,
-                plaintext = payloadJson,
-                timestampMs = timestampMs,
-            )
-            val envJson = json.encodeToString(env)
             for (targetId in members) {
+                val env = CryptoEngine.encryptGroup(
+                    groupKeyBase64 = groupKey,
+                    messageId = messageId,
+                    conversationId = conversation.conversationId,
+                    senderPeerId = profile.peerId,
+                    senderDisplayName = profile.displayName,
+                    senderPublicKeyBase64 = profile.publicKeyBase64,
+                    senderPrivateKeyBase64 = profile.privateKeyBase64,
+                    kind = kind,
+                    plaintext = payloadJson,
+                    timestampMs = timestampMs,
+                    recipientPeerId = targetId,
+                    hopsRemaining = DEFAULT_MESH_HOPS,
+                    expiresAtMs = timestampMs + MESH_TTL_MS,
+                )
                 outboxDao.enqueue(
                     OutboxEntity(
                         messageId = messageId,
                         targetPeerId = targetId,
-                        envelopeJson = envJson,
+                        envelopeJson = json.encodeToString(env),
                         createdAtMs = timestampMs,
                     )
                 )
@@ -438,6 +451,9 @@ class MessengerEngine(
                 kind = kind,
                 plaintext = payloadJson,
                 timestampMs = timestampMs,
+                recipientPeerId = targetId,
+                hopsRemaining = DEFAULT_MESH_HOPS,
+                expiresAtMs = timestampMs + MESH_TTL_MS,
             )
             outboxDao.enqueue(
                 OutboxEntity(
@@ -461,9 +477,68 @@ class MessengerEngine(
                     outboxDao.deleteById(item.outboxId)
                     messageDao.updateStatus(item.messageId, MessageStatus.SENT.name, usedTransport.name)
                 } else {
+                    // Offer opaque E2EE envelope to up to 2 nearby LAN/P2P peers as DTN mules
+                    forwardAsMeshMule(item.messageId, item.targetPeerId, item.envelopeJson, senderPeerId = null, hopsRemaining = DEFAULT_MESH_HOPS - 1)
                     val backoff = (3_000L * (item.retryCount + 1).coerceAtMost(10))
                     outboxDao.markRetry(item.outboxId, now + backoff)
                 }
+            }
+        }
+    }
+
+    suspend fun flushMeshRelayBundles() {
+        meshMutex.withLock {
+            val now = System.currentTimeMillis()
+            meshRelayDao.deleteExpired(now)
+            val bundles = meshRelayDao.getActiveBundles(now)
+            for (bundle in bundles) {
+                val delivered = router.send(bundle.recipientPeerId, bundle.messageId, bundle.envelopeJson)
+                if (delivered != null) {
+                    meshRelayDao.deleteBundle(bundle.messageId)
+                    Log.i(TAG, "Delivered DTN mesh bundle ${bundle.messageId} to ${bundle.recipientPeerId} via $delivered")
+                } else if (bundle.hopsRemaining > 0) {
+                    forwardAsMeshMule(
+                        messageId = bundle.messageId,
+                        recipientPeerId = bundle.recipientPeerId,
+                        envelopeJson = bundle.envelopeJson,
+                        senderPeerId = bundle.senderPeerId,
+                        hopsRemaining = bundle.hopsRemaining - 1,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun forwardAsMeshMule(
+        messageId: String,
+        recipientPeerId: String,
+        envelopeJson: String,
+        senderPeerId: String?,
+        hopsRemaining: Int,
+    ) {
+        if (hopsRemaining < 0) return
+        val localPeers = router.onlinePeers.value.entries
+            .filter { (peerId, list) ->
+                peerId != recipientPeerId &&
+                    peerId != senderPeerId &&
+                    !meshForwardedSet.contains("$messageId->$peerId") &&
+                    list.any { it.transport == TransportType.LAN || it.transport == TransportType.NEARBY_P2P }
+            }
+            .take(MAX_MESH_FANOUT)
+
+        if (localPeers.isEmpty()) return
+
+        val forwardedJson = try {
+            val env = json.decodeFromString<WireEnvelope>(envelopeJson)
+            json.encodeToString(env.copy(hopsRemaining = hopsRemaining))
+        } catch (_: Exception) {
+            return
+        }
+
+        for ((neighborId, _) in localPeers) {
+            val sent = router.send(neighborId, messageId, forwardedJson)
+            if (sent != null) {
+                meshForwardedSet.add("$messageId->$neighborId")
             }
         }
     }
@@ -478,6 +553,33 @@ class MessengerEngine(
         }
 
         if (envelope.senderPeerId == profile.peerId) return
+
+        // Mesh / DTN multi-hop forwarding: store & relay opaque E2EE packet without decrypting
+        val targetPeerId = envelope.recipientPeerId
+        if (targetPeerId != null && targetPeerId != profile.peerId) {
+            if (!CryptoEngine.verifyEnvelopeSignature(envelope)) {
+                Log.w(TAG, "Dropping invalid DTN bundle ${envelope.messageId}")
+                return
+            }
+            val now = System.currentTimeMillis()
+            val notExpired = envelope.expiresAtMs == 0L || envelope.expiresAtMs > now
+            if (envelope.hopsRemaining > 0 && notExpired && meshRelayDao.getBundle(envelope.messageId) == null) {
+                val decremented = envelope.copy(hopsRemaining = envelope.hopsRemaining - 1)
+                meshRelayDao.upsertBundle(
+                    MeshRelayBundleEntity(
+                        messageId = decremented.messageId,
+                        recipientPeerId = targetPeerId,
+                        senderPeerId = decremented.senderPeerId,
+                        envelopeJson = json.encodeToString(decremented),
+                        hopsRemaining = decremented.hopsRemaining,
+                        expiresAtMs = decremented.expiresAtMs,
+                        receivedAtMs = now,
+                    )
+                )
+                scope.launch { flushMeshRelayBundles() }
+            }
+            return
+        }
 
         // Save/update sender's verified identity
         val existingPeer = peerDao.getPeer(envelope.senderPeerId)
@@ -641,6 +743,9 @@ class MessengerEngine(
                 recipientPublicKeyBase64 = originalEnvelope.senderPublicKey,
                 kind = MessageKind.ACK,
                 plaintext = ackPayload,
+                recipientPeerId = originalEnvelope.senderPeerId,
+                hopsRemaining = DEFAULT_MESH_HOPS,
+                expiresAtMs = System.currentTimeMillis() + MESH_TTL_MS,
             )
             val ackJson = json.encodeToString(ackEnv)
             router.send(originalEnvelope.senderPeerId, ackId, ackJson)
@@ -655,5 +760,8 @@ class MessengerEngine(
 
     companion object {
         private const val TAG = "MessengerEngine"
+        private const val DEFAULT_MESH_HOPS = 4
+        private const val MAX_MESH_FANOUT = 2
+        private const val MESH_TTL_MS = 24L * 60L * 60L * 1000L // 24 hours
     }
 }

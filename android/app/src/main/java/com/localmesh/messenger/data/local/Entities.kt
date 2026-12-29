@@ -86,3 +86,20 @@ data class OutboxEntity(
     val retryCount: Int = 0,
     val nextAttemptAtMs: Long = 0L,
 )
+
+/**
+ * Opaque E2EE packets carried temporarily for other peers (Mesh / DTN mule delivery).
+ */
+@Entity(
+    tableName = "mesh_relay_bundles",
+    indices = [Index(value = ["recipientPeerId"]), Index(value = ["expiresAtMs"])],
+)
+data class MeshRelayBundleEntity(
+    @PrimaryKey val messageId: String,
+    val recipientPeerId: String,
+    val senderPeerId: String,
+    val envelopeJson: String,
+    val hopsRemaining: Int,
+    val expiresAtMs: Long,
+    val receivedAtMs: Long = System.currentTimeMillis(),
+)

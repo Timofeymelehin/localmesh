@@ -46,6 +46,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val pendingOutboxCount: StateFlow<Int> = db.outboxDao().observePendingCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
+    val meshRelayCount: StateFlow<Int> = db.meshRelayDao().observeBundleCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val totalMessageCount: StateFlow<Int> = db.messageDao().observeMessageCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 

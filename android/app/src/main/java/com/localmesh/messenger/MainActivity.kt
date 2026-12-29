@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
                 val onlinePeers by viewModel.onlinePeers.collectAsStateWithLifecycle()
                 val transportStatuses by viewModel.transportStatuses.collectAsStateWithLifecycle()
                 val pendingOutbox by viewModel.pendingOutboxCount.collectAsStateWithLifecycle()
+                val meshRelayCount by viewModel.meshRelayCount.collectAsStateWithLifecycle()
                 val totalMessages by viewModel.totalMessageCount.collectAsStateWithLifecycle()
                 val totalConversations by viewModel.totalConversationCount.collectAsStateWithLifecycle()
                 val inviteCode by viewModel.inviteCode.collectAsStateWithLifecycle()
@@ -141,6 +142,7 @@ class MainActivity : ComponentActivity() {
                                 conversationCount = totalConversations,
                                 messageCount = totalMessages,
                                 pendingOutboxCount = pendingOutbox,
+                                meshRelayCount = meshRelayCount,
                                 storageBytes = viewModel.getStorageBytes(),
                                 updateRepo = updateRepo,
                                 updateChecking = updateChecking,
