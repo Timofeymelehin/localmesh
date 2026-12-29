@@ -36,7 +36,7 @@ class AppUpdater(private val context: Context) {
         .followRedirects(true)
         .build()
 
-    fun getConfiguredRepo(): String = prefs.getString(KEY_REPO, "") ?: ""
+    fun getConfiguredRepo(): String = prefs.getString(KEY_REPO, DEFAULT_REPO) ?: DEFAULT_REPO
 
     fun saveConfiguredRepo(repo: String) {
         val cleaned = repo.trim().removePrefix("https://github.com/").removeSuffix("/").removeSuffix(".git")
@@ -131,6 +131,7 @@ class AppUpdater(private val context: Context) {
     }
 
     companion object {
+        const val DEFAULT_REPO = "melekhintimofeilive-code/localmesh"
         private const val PREFS_NAME = "localmesh_updates"
         private const val KEY_REPO = "github_repo"
         private val REPO_REGEX = Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
